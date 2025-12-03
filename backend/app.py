@@ -52,6 +52,33 @@ def create_app():
                 statements.append("ALTER TABLE users ADD COLUMN first_name VARCHAR(80) DEFAULT ''")
             if 'last_name' not in ucols:
                 statements.append("ALTER TABLE users ADD COLUMN last_name VARCHAR(80) DEFAULT ''")
+            if 'is_admin' not in ucols:
+                statements.append("ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT 0")
+            if 'warning_count' not in ucols:
+                statements.append("ALTER TABLE users ADD COLUMN warning_count INTEGER DEFAULT 0")
+            if 'last_warning_note' not in ucols:
+                statements.append("ALTER TABLE users ADD COLUMN last_warning_note VARCHAR(500) DEFAULT ''")
+            if 'last_warning_at' not in ucols:
+                statements.append("ALTER TABLE users ADD COLUMN last_warning_at DATETIME")
+            if 'suspension_until' not in ucols:
+                statements.append("ALTER TABLE users ADD COLUMN suspension_until DATETIME")
+            if 'suspension_note' not in ucols:
+                statements.append("ALTER TABLE users ADD COLUMN suspension_note VARCHAR(500) DEFAULT ''")
+            if 'suspended_permanent' not in ucols:
+                statements.append("ALTER TABLE users ADD COLUMN suspended_permanent BOOLEAN DEFAULT 0")
+            # reports additions
+            try:
+                rcols = [c['name'] for c in insp.get_columns('reports')]
+            except Exception:
+                rcols = []
+            if 'status' not in rcols:
+                statements.append("ALTER TABLE reports ADD COLUMN status VARCHAR(20) DEFAULT 'open'")
+            if 'resolved_at' not in rcols:
+                statements.append("ALTER TABLE reports ADD COLUMN resolved_at DATETIME")
+            if 'action_taken' not in rcols:
+                statements.append("ALTER TABLE reports ADD COLUMN action_taken VARCHAR(50) DEFAULT ''")
+            if 'admin_note' not in rcols:
+                statements.append("ALTER TABLE reports ADD COLUMN admin_note VARCHAR(500) DEFAULT ''")
 
             # study_sessions table additions
             try:
@@ -86,13 +113,14 @@ def create_app():
             # If anything fails, continue; create_all below will work for new DBs
             print('Schema check failed or skipped:', e)
         # import blueprints
-        from routes import auth, tasks, chat, rides, users, study
+        from routes import auth, tasks, chat, rides, users, study, reports
         app.register_blueprint(auth.bp)
         app.register_blueprint(tasks.bp)
         app.register_blueprint(chat.bp)
         app.register_blueprint(rides.bp)
         app.register_blueprint(users.bp)
         app.register_blueprint(study.bp)
+        app.register_blueprint(reports.bp)
 
         # register socket.io event handlers
         try:

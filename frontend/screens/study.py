@@ -473,7 +473,9 @@ class StudyScreen(Screen):
         actions = BoxLayout(orientation='horizontal', spacing=8, size_hint=(1, None), height=44)
         connect = LightRoundedButton(text='Connect', size_hint=(1, 1))
         back = LightRoundedButton(text='Back', size_hint=(1, 1))
+        report = LightRoundedButton(text='Report', size_hint=(1, 1))
         actions.add_widget(connect); actions.add_widget(back)
+        actions.add_widget(report)
         box.add_widget(actions)
 
         popup = Popup(title='Study Session', content=box, size_hint=(None, None), size=(360, 380), auto_dismiss=False, background_color=(0.90, 0.90, 0.94, 1))
@@ -482,8 +484,60 @@ class StudyScreen(Screen):
             popup.dismiss(); self._connect_to_session(session)
         def do_back(*_):
             popup.dismiss()
+        def do_report(*_):
+            popup.dismiss()
+            self._open_report_popup(session)
         connect.bind(on_press=do_connect)
         back.bind(on_press=do_back)
+        report.bind(on_press=do_report)
+        popup.open()
+
+    def _open_report_popup(self, session: dict):
+        if not api.token:
+            print("Please log in to report.")
+            return
+        from kivy.uix.popup import Popup
+        # Use RoundedInput from tasks screen if available
+        try:
+            from screens.tasks import RoundedInput
+        except Exception:
+            from kivy.uix.textinput import TextInput
+            class RoundedInput(BoxLayout):
+                def __init__(self, hint="", multiline=False, height=100, **kwargs):
+                    super().__init__(orientation="vertical", size_hint=(1, None), height=height, **kwargs)
+                    ti = TextInput(hint_text=hint, multiline=multiline, size_hint=(1, 1))
+                    self.input = ti
+                    self.add_widget(ti)
+        box = BoxLayout(orientation='vertical', padding=12, spacing=10)
+        box.add_widget(Label(text='Report Study Session', color=DARK_BLUE, size_hint=(1, None), height=24))
+        reason = RoundedInput(hint='Why are you reporting?', multiline=True, height=100)
+        box.add_widget(reason)
+        actions = BoxLayout(orientation='horizontal', spacing=8, size_hint=(1, None), height=44)
+        submit = LightRoundedButton(text='Submit', size_hint=(1, 1))
+        cancel = LightRoundedButton(text='Cancel', size_hint=(1, 1))
+        actions.add_widget(submit); actions.add_widget(cancel)
+        box.add_widget(actions)
+        popup = Popup(title='Report', content=box, size_hint=(None, None), size=(360, 260), auto_dismiss=False, background_color=(0.90, 0.90, 0.94, 1))
+
+        def do_submit(*_):
+            payload = {
+                "target_type": "study",
+                "target_id": session.get("id"),
+                "reported_user_id": session.get("user_id") or session.get("owner_id"),
+                "description": reason.input.text.strip(),
+                "context": "study",
+            }
+            try:
+                resp = api.submit_report(**payload)
+                if getattr(resp, "status_code", 500) in (200, 201):
+                    print("Report submitted")
+                    popup.dismiss()
+                else:
+                    print("Report failed", getattr(resp, "text", resp))
+            except Exception as exc:
+                print("Report failed", exc)
+        submit.bind(on_press=do_submit)
+        cancel.bind(on_press=lambda *_: popup.dismiss())
         popup.open()
 
     def _open_filter_popup(self):

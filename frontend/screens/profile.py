@@ -32,8 +32,13 @@ class ProfileScreen(Screen):
         self.bio = TextInput(hint_text="Bio", size_hint=(1, None), height=80)
         save = LightRoundedButton(text="Save", size_hint=(1, None), height=44)
         save.bind(on_press=self.save_profile)
-        # Footer actions: Sign Out
+        # Footer actions: Sign Out (+ Admin for admins)
         actions = BoxLayout(orientation="horizontal", size_hint=(1, None), height=44, spacing=8)
+        self.admin_btn = LightRoundedButton(text="Admin Dashboard", size_hint=(None, None), size=(160, 36))
+        self.admin_btn.bind(on_press=self._go_admin)
+        self.admin_btn.opacity = 0
+        self.admin_btn.disabled = True
+        actions.add_widget(self.admin_btn)
         signout = LightRoundedButton(text="Sign Out", size_hint=(None, None), size=(120, 36))
         signout.bind(on_press=self.sign_out)
         actions.add_widget(signout)
@@ -56,6 +61,12 @@ class ProfileScreen(Screen):
             self.first_name.text = api.user.get("first_name", "")
             self.last_name.text = api.user.get("last_name", "")
             self.bio.text = api.user.get("bio", "")
+            is_admin = bool(api.user.get("is_admin"))
+            self.admin_btn.opacity = 1 if is_admin else 0
+            self.admin_btn.disabled = not is_admin
+        else:
+            self.admin_btn.opacity = 0
+            self.admin_btn.disabled = True
 
     def save_profile(self, instance):
         from requests import put
@@ -80,6 +91,18 @@ class ProfileScreen(Screen):
             self.manager.current = 'login'
         except Exception:
             pass
+
+    def _go_admin(self, *_):
+        try:
+            from kivy.uix.screenmanager import SlideTransition
+            if self.manager:
+                self.manager.transition = SlideTransition(direction='left', duration=0.18)
+                self.manager.current = 'admin'
+        except Exception:
+            try:
+                self.manager.current = 'admin'
+            except Exception:
+                pass
 
     def _add_bottom_nav(self):
         def go_home():

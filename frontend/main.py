@@ -11,6 +11,7 @@ from screens.profile import ProfileScreen
 from screens.verify import VerifyEmailScreen
 from screens.study import StudyScreen
 from screens.chats_list import ChatsListScreen
+from screens.admin import AdminScreen
 
 # optional: simulate mobile window size in desktop
 Window.size = (360, 640)
@@ -36,8 +37,8 @@ class ErrandBuddyApp(App):
         sm.add_widget(VerifyEmailScreen(name="verify"))
         sm.add_widget(StudyScreen(name="study"))
         sm.add_widget(ChatsListScreen(name="chats"))
+        sm.add_widget(AdminScreen(name="admin"))
         return sm
 
 if __name__ == "__main__":
     ErrandBuddyApp().run()
-

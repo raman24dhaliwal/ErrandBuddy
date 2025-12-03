@@ -345,12 +345,58 @@ class CommuteScreen(Screen):
             chat_b.bind(on_press=do_chat)
             actions.add_widget(chat_b)
 
+        # Report button
+        report_b = LightRoundedButton(text='Report', size_hint=(1, 1))
+        report_b.bind(on_press=lambda *_: self._open_report_popup(
+            target_type="ride",
+            target_id=ride.get("id"),
+            reported_user_id=owner_id,
+            context="ride"
+        ))
+        actions.add_widget(report_b)
+
         close_b = LightRoundedButton(text='Close', size_hint=(1, 1))
         actions.add_widget(close_b)
         root.add_widget(actions)
 
         popup = Popup(title='Ride', content=root, size_hint=(None, None), size=(340, 460), auto_dismiss=False, background_color=(0.90, 0.90, 0.94, 1))
         close_b.bind(on_press=lambda *_: popup.dismiss())
+        popup.open()
+
+    def _open_report_popup(self, target_type: str, target_id=None, reported_user_id=None, context: str = ""):
+        if not api.token:
+            print("Please log in to report.")
+            return
+        box = BoxLayout(orientation='vertical', padding=12, spacing=10)
+        box.add_widget(Label(text='Report', color=DARK_BLUE, size_hint=(1, None), height=24))
+        desc = RoundedInput(hint='Why are you reporting?', multiline=True, height=100)
+        box.add_widget(desc)
+        actions = BoxLayout(orientation='horizontal', spacing=8, size_hint=(1, None), height=44)
+        submit = LightRoundedButton(text='Submit', size_hint=(1, 1))
+        cancel = LightRoundedButton(text='Cancel', size_hint=(1, 1))
+        actions.add_widget(submit); actions.add_widget(cancel)
+        box.add_widget(actions)
+        popup = Popup(title='Report', content=box, size_hint=(None, None), size=(360, 260), auto_dismiss=False, background_color=(0.90, 0.90, 0.94, 1))
+
+        def do_submit(*_):
+            payload = {
+                "target_type": target_type,
+                "target_id": target_id,
+                "reported_user_id": reported_user_id,
+                "description": desc.input.text.strip(),
+                "context": context,
+            }
+            try:
+                resp = api.submit_report(**payload)
+                if resp.status_code in (200, 201):
+                    print("Report submitted")
+                    popup.dismiss()
+                else:
+                    print("Report failed", getattr(resp, "text", resp))
+            except Exception as exc:
+                print("Report failed", exc)
+        submit.bind(on_press=do_submit)
+        cancel.bind(on_press=lambda *_: popup.dismiss())
         popup.open()
 
     # Bottom navigation and routing helpers

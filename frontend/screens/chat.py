@@ -12,7 +12,6 @@ except Exception:
     LightRoundedButton = Button
 try:
     from local_store import (
-        get_cleared_at,
         set_cleared_now,
         get_last_read,
         set_last_read_now,
@@ -20,13 +19,11 @@ try:
     )
 except Exception:
     from frontend.local_store import (
-        get_cleared_at,
         set_cleared_now,
         get_last_read,
         set_last_read_now,
         get_title_override,
     )
-from datetime import datetime
 from kivy.clock import Clock
 from components.message_bubble import MessageBubble
 
@@ -51,6 +48,9 @@ class ChatScreen(Screen):
         self.header.add_widget(self.title)
         # Clear + Back buttons at top-right
         self.header.add_widget(Widget(size_hint=(1, 1)))
+        report_btn = LightRoundedButton(text="Report", size_hint=(None, None), size=(80, 36))
+        report_btn.bind(on_press=lambda *_: self._open_report_popup())
+        self.header.add_widget(report_btn)
         clear_btn = LightRoundedButton(text="Clear", size_hint=(None, None), size=(80, 36))
         clear_btn.bind(on_press=lambda *_: self.clear_chat())
         self.header.add_widget(clear_btn)
@@ -122,6 +122,7 @@ class ChatScreen(Screen):
                     fn = (u.get('first_name') or '').strip()
                     ln = (u.get('last_name') or '').strip()
                     name = (fn + ' ' + ln).strip() or u.get('username') or u.get('email')
+            self.other_user_id = other_id
             self.title.text = name if name else f"Task #{self.current_task_id}"
         except Exception:
             self.title.text = f"Task #{self.current_task_id}"
@@ -178,25 +179,6 @@ class ChatScreen(Screen):
             return
         if resp.status_code == 200:
             msgs = resp.json() or []
-            # Apply local clear threshold if set
-            key = self._conversation_key()
-            try:
-                cut = get_cleared_at(key)
-                if cut:
-                    try:
-                        cut_dt = datetime.fromisoformat(cut)
-                        def _after(m):
-                            ts = m.get('timestamp')
-                            try:
-                                mt = datetime.fromisoformat(ts)
-                                return mt > cut_dt
-                            except Exception:
-                                return True
-                        msgs = [m for m in msgs if _after(m)]
-                    except Exception:
-                        pass
-            except Exception:
-                pass
             my_id = (api.user or {}).get('id')
             for m in msgs:
                 mine = m.get('sender_id') == my_id
@@ -264,8 +246,64 @@ class ChatScreen(Screen):
         key = self._conversation_key()
         if not key:
             return
-        set_cleared_now(key)
-        self.refresh_messages()
+        try:
+            if self.current_task_id:
+                resp = api.clear_conversation(task_id=self.current_task_id)
+            elif self.other_user_id:
+                resp = api.clear_conversation(other_user_id=self.other_user_id)
+            else:
+                return
+            if resp.status_code in (200, 201):
+                try:
+                    set_cleared_now(key)
+                except Exception:
+                    pass
+                self.refresh_messages()
+            else:
+                print("Clear failed", getattr(resp, "text", resp))
+        except Exception as exc:
+            print("Clear failed", exc)
+
+    def _open_report_popup(self):
+        """Let the user report the other participant in this chat."""
+        target_user = self.other_user_id
+        if not target_user:
+            print("No user selected to report.")
+            return
+        if not api.token:
+            print("Please log in to report.")
+            return
+        from kivy.uix.popup import Popup
+        desc = TextInput(hint_text="Why are you reporting?", multiline=True, size_hint=(1, None), height=120)
+        content = BoxLayout(orientation="vertical", padding=12, spacing=10)
+        content.add_widget(Label(text="Report User", color=(0, 0, 0, 1), size_hint=(1, None), height=22))
+        content.add_widget(desc)
+        actions = BoxLayout(orientation="horizontal", spacing=8, size_hint=(1, None), height=44)
+        submit = LightRoundedButton(text="Submit", size_hint=(1, 1))
+        cancel = LightRoundedButton(text="Cancel", size_hint=(1, 1))
+        actions.add_widget(submit); actions.add_widget(cancel)
+        content.add_widget(actions)
+        popup = Popup(title="Report", content=content, size_hint=(None, None), size=(360, 260), auto_dismiss=False, background_color=(0.90, 0.90, 0.94, 1))
+
+        def do_submit(*_):
+            try:
+                resp = api.submit_report(
+                    target_type="user",
+                    target_id=target_user,
+                    reported_user_id=target_user,
+                    description=desc.text.strip(),
+                    context="chat",
+                )
+                if resp.status_code in (200, 201):
+                    print("Report submitted")
+                    popup.dismiss()
+                else:
+                    print("Report failed", getattr(resp, "text", resp))
+            except Exception as exc:
+                print("Report failed", exc)
+        submit.bind(on_press=do_submit)
+        cancel.bind(on_press=lambda *_: popup.dismiss())
+        popup.open()
 
     def _mark_read(self):
         key = self._conversation_key()

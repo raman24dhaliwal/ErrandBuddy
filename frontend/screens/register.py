@@ -6,6 +6,13 @@ from kivy.uix.popup import Popup
 from kivy.uix.label import Label
 from services.api import api
 
+# Reuse styling from Tasks popups when available
+try:
+    from screens.tasks import LightRoundedButton, DARK_BLUE
+except Exception:
+    LightRoundedButton = Button
+    DARK_BLUE = (0.10, 0.20, 0.55, 1)
+
 class RegisterScreen(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -85,10 +92,37 @@ class RegisterScreen(Screen):
             self._alert(f"Registration failed: {msg}")
 
     def _alert(self, message: str):
-        content = BoxLayout(orientation="vertical", padding=12, spacing=10)
-        content.add_widget(Label(text=message, color=(0,0,0,1), size_hint=(1, None), halign='center', valign='middle'))
-        btn = Button(text="OK", size_hint=(1, None), height=40)
-        popup = Popup(title="Notice", content=content, size_hint=(None, None), size=(320, 200), auto_dismiss=False)
+        content = BoxLayout(orientation="vertical", padding=14, spacing=12, size_hint=(1, 1))
+        try:
+            from kivy.graphics import Color, Rectangle
+            with content.canvas.before:
+                Color(0.90, 0.90, 0.94, 1)
+                _bg = Rectangle(pos=content.pos, size=content.size)
+            content.bind(pos=lambda i, v: setattr(_bg, "pos", i.pos))
+            content.bind(size=lambda i, v: setattr(_bg, "size", i.size))
+        except Exception:
+            pass
+
+        msg_lbl = Label(
+            text=message,
+            color=DARK_BLUE,
+            size_hint=(1, None),
+            height=80,
+            halign="center",
+            valign="middle",
+        )
+        msg_lbl.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+        content.add_widget(msg_lbl)
+
+        btn = LightRoundedButton(text="OK", size_hint=(1, None), height=44)
+        popup = Popup(
+            title="Notice",
+            content=content,
+            size_hint=(None, None),
+            size=(340, 220),
+            auto_dismiss=False,
+            background_color=(0.90, 0.90, 0.94, 1),
+        )
         btn.bind(on_release=lambda *_: popup.dismiss())
         content.add_widget(btn)
         popup.open()

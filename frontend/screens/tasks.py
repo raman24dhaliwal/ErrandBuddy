@@ -199,6 +199,15 @@ class TaskScreen(Screen):
             accept = LightRoundedButton(text="Accept Task")
             accept.bind(on_press=lambda *_: self.accept_task(task))
             btns.add_widget(accept)
+        # Report button for any user
+        report_btn = LightRoundedButton(text="Report")
+        report_btn.bind(on_press=lambda *_: self._open_report_popup(
+            target_type="task",
+            target_id=task.get("id"),
+            reported_user_id=task.get("user_id"),
+            context="task"
+        ))
+        btns.add_widget(report_btn)
         # Owner modifications consolidated under single Edit popup
         if is_owner:
             edit = LightRoundedButton(text="Edit")
@@ -228,6 +237,44 @@ class TaskScreen(Screen):
         self.root_layout.add_widget(body)
         # bottom navigation bar
         self._add_bottom_nav(active="Tasks")
+
+    def _open_report_popup(self, target_type: str, target_id=None, reported_user_id=None, context: str = ""):
+        if not api.token:
+            print("Please log in to report content.")
+            return
+        from kivy.uix.popup import Popup
+        box = BoxLayout(orientation='vertical', padding=12, spacing=10)
+        box.add_widget(Label(text='Report content', color=DARK_BLUE, size_hint=(1, None), height=24))
+        desc = RoundedInput(hint='Why are you reporting?', multiline=True, height=100)
+        box.add_widget(desc)
+        actions = BoxLayout(orientation='horizontal', spacing=8, size_hint=(1, None), height=44)
+        submit = LightRoundedButton(text='Submit', size_hint=(1, 1))
+        cancel = LightRoundedButton(text='Cancel', size_hint=(1, 1))
+        actions.add_widget(submit); actions.add_widget(cancel)
+        box.add_widget(actions)
+        popup = Popup(title='Report', content=box, size_hint=(None, None), size=(360, 260), auto_dismiss=False, background_color=(0.90, 0.90, 0.94, 1))
+
+        def do_submit(*_):
+            payload = {
+                "target_type": target_type,
+                "target_id": target_id,
+                "reported_user_id": reported_user_id,
+                "description": desc.input.text.strip(),
+                "context": context,
+            }
+            try:
+                resp = api.submit_report(**payload)
+                if resp.status_code in (200, 201):
+                    popup.dismiss()
+                    print("Report submitted")
+                else:
+                    print("Report failed", getattr(resp, "text", resp))
+            except Exception as exc:
+                print("Report failed", exc)
+
+        submit.bind(on_press=do_submit)
+        cancel.bind(on_press=lambda *_: popup.dismiss())
+        popup.open()
 
     def delete_task(self, task):
         if not api.token:

@@ -75,6 +75,14 @@ class ApiService:
         payload = {"receiver_id": receiver_id, "content": content}
         return requests.post(f"{self.base}/chat/send", json=payload, headers=self._headers())
 
+    def clear_conversation(self, task_id=None, other_user_id=None):
+        payload = {}
+        if task_id is not None:
+            payload["task_id"] = task_id
+        if other_user_id is not None:
+            payload["other_user_id"] = other_user_id
+        return requests.post(f"{self.base}/chat/clear", json=payload, headers=self._headers())
+
     # Task-specific chat
     def list_task_messages(self, task_id):
         return requests.get(f"{self.base}/chat/task/{task_id}", headers=self._headers())
@@ -143,5 +151,43 @@ class ApiService:
 
     def list_chat_overview(self):
         return requests.get(f"{self.base}/chat/overview", headers=self._headers())
+
+    # Reports
+    def submit_report(self, target_type, target_id=None, reported_user_id=None, description=None, message_id=None, context=None):
+        payload = {"target_type": target_type}
+        if target_id is not None:
+            payload["target_id"] = target_id
+        if reported_user_id is not None:
+            payload["reported_user_id"] = reported_user_id
+        if description is not None:
+            payload["description"] = description
+        if message_id is not None:
+            payload["message_id"] = message_id
+        if context is not None:
+            payload["context"] = context
+        return requests.post(f"{self.base}/reports", json=payload, headers=self._headers())
+
+    def list_reports_admin(self, status=None):
+        params = {}
+        if status:
+            params["status"] = status
+        return requests.get(f"{self.base}/reports/admin", headers=self._headers(), params=params or None)
+
+    def admin_action(self, action, target_type=None, target_id=None, reported_user_id=None, note=None, report_id=None):
+        payload = {"action": action}
+        if target_type is not None:
+            payload["target_type"] = target_type
+        if target_id is not None:
+            payload["target_id"] = target_id
+        if reported_user_id is not None:
+            payload["reported_user_id"] = reported_user_id
+        if note is not None:
+            payload["note"] = note
+        if report_id is not None:
+            payload["report_id"] = report_id
+        return requests.post(f"{self.base}/reports/admin/action", json=payload, headers=self._headers())
+
+    def list_users_admin(self):
+        return requests.get(f"{self.base}/users/admin/list", headers=self._headers())
 
 api = ApiService()

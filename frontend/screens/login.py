@@ -11,6 +11,13 @@ from kivy.graphics import Color, RoundedRectangle, Line
 from services.api import api
 import os
 
+# Reuse shared popup button style if available
+try:
+    from screens.tasks import LightRoundedButton, DARK_BLUE
+except Exception:
+    LightRoundedButton = Button
+    DARK_BLUE = (0.1, 0.2, 0.55, 1)
+
 # Resolve absolute assets directory so images load regardless of CWD
 _FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 ASSETS_DIR = os.path.join(_FRONTEND_DIR, 'assets')
@@ -131,12 +138,25 @@ class LoginScreen(Screen):
         login_btn.bind(on_press=self.login)
         signup_btn = OutlinedButton(text="\U0001F464  SIGN UP", size_hint=(None, None), size=(220, 44))
         signup_btn.bind(on_press=self.go_register)
+        otp_btn = Button(
+            text="Already have a code? Enter OTP",
+            size_hint=(None, None),
+            size=(220, 34),
+            background_normal="",
+            background_color=(0, 0, 0, 0),
+            color=(0.1, 0.2, 0.55, 1),
+            bold=True,
+        )
+        otp_btn.bind(on_press=lambda *_: self._go_verify(self.email_box.input.text.strip()))
         login_wrap = AnchorLayout(anchor_x='center', size_hint=(1, None), height=52)
         login_wrap.add_widget(login_btn)
         signup_wrap = AnchorLayout(anchor_x='center', size_hint=(1, None), height=48)
         signup_wrap.add_widget(signup_btn)
+        otp_wrap = AnchorLayout(anchor_x='center', size_hint=(1, None), height=40)
+        otp_wrap.add_widget(otp_btn)
         card.add_widget(login_wrap)
         card.add_widget(signup_wrap)
+        card.add_widget(otp_wrap)
 
         # Ensure focus traversal works using FocusBehavior
         try:
@@ -184,7 +204,16 @@ class LoginScreen(Screen):
             self._alert("Wrong email or password. Please try again.")
             return
         if status == 403:
-            self._alert("Email not verified. Please check your inbox for the OTP.")
+            msg = None
+            try:
+                data = resp.json(); msg = data.get("msg") or resp.text
+            except Exception:
+                msg = getattr(resp, "text", "")
+            low = (msg or "").lower()
+            if "suspend" in low:
+                self._alert(msg or "Your account is suspended.")
+                return
+            self._prompt_verify(email)
             return
         # Fallback: show server message or generic
         try:
@@ -196,11 +225,83 @@ class LoginScreen(Screen):
     def go_register(self, instance):
         self.manager.current = "register"
 
+    def _prompt_verify(self, email: str = ""):
+        """Guide users who haven't verified yet to the OTP screen with their email prefilled."""
+        content = BoxLayout(orientation="vertical", padding=14, spacing=12, size_hint=(1, 1))
+        try:
+            from kivy.graphics import Rectangle
+            with content.canvas.before:
+                Color(0.90, 0.90, 0.94, 1)
+                _bg = Rectangle(pos=content.pos, size=content.size)
+            content.bind(pos=lambda i, v: setattr(_bg, "pos", i.pos))
+            content.bind(size=lambda i, v: setattr(_bg, "size", i.size))
+        except Exception:
+            pass
+
+        msg_lbl = Label(
+            text="Email not verified.\nEnter the OTP we sent to finish setup.",
+            color=DARK_BLUE,
+            size_hint=(1, None),
+            halign="center",
+            valign="middle",
+        )
+        msg_lbl.bind(size=lambda inst, val: setattr(inst, "text_size", (val[0], None)))
+        msg_lbl.bind(texture_size=lambda inst, val: setattr(inst, "height", val[1] + 6))
+        content.add_widget(msg_lbl)
+
+        btn_row = BoxLayout(orientation="horizontal", spacing=8, size_hint=(1, None), height=44)
+        go_btn = LightRoundedButton(text="Open OTP Screen", size_hint=(1, 1))
+        cancel_btn = LightRoundedButton(text="Cancel", size_hint=(1, 1), bg=(0.95, 0.95, 0.95, 1))
+        btn_row.add_widget(go_btn); btn_row.add_widget(cancel_btn)
+        content.add_widget(btn_row)
+        popup = Popup(
+            title="Verify Email",
+            content=content,
+            size_hint=(None, None),
+            size=(360, 230),
+            auto_dismiss=False,
+            background_color=(0.90, 0.90, 0.94, 1),
+        )
+
+        def _go(*_):
+            popup.dismiss()
+            self._go_verify(email)
+        go_btn.bind(on_release=_go)
+        cancel_btn.bind(on_release=lambda *_: popup.dismiss())
+        popup.open()
+
+    def _go_verify(self, email: str = ""):
+        try:
+            v = self.manager.get_screen("verify")
+            if v and email:
+                v.set_email(email)
+            self.manager.current = "verify"
+        except Exception:
+            self._alert("Please open the Verify screen to enter your OTP.")
+
     def _alert(self, message: str):
-        content = BoxLayout(orientation="vertical", padding=12, spacing=10)
-        content.add_widget(Label(text=message, color=(0,0,0,1), size_hint=(1, None), halign='center', valign='middle'))
+        content = BoxLayout(orientation="vertical", padding=16, spacing=14)
+        try:
+            from kivy.graphics import Color, Rectangle
+            with content.canvas.before:
+                Color(0.12, 0.14, 0.22, 1)
+                _bg = Rectangle(pos=content.pos, size=content.size)
+            content.bind(pos=lambda i, v: setattr(_bg, "pos", i.pos))
+            content.bind(size=lambda i, v: setattr(_bg, "size", i.size))
+        except Exception:
+            pass
+        lbl = Label(
+            text=message,
+            color=(1, 1, 1, 1),
+            size_hint=(1, None),
+            halign="center",
+            valign="middle",
+        )
+        lbl.bind(size=lambda inst, val: setattr(inst, "text_size", (val[0] - 10, None)))
+        lbl.bind(texture_size=lambda inst, val: setattr(inst, "height", val[1] + 6))
+        content.add_widget(lbl)
         btn = Button(text="OK", size_hint=(1, None), height=40)
-        popup = Popup(title="Notice", content=content, size_hint=(None, None), size=(320, 200), auto_dismiss=False)
+        popup = Popup(title="Notice", content=content, size_hint=(None, None), size=(368, 238), auto_dismiss=False, background_color=(0.12, 0.14, 0.22, 1))
         btn.bind(on_release=lambda *_: popup.dismiss())
         content.add_widget(btn)
         popup.open()

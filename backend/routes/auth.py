@@ -1,15 +1,39 @@
 from flask import Blueprint, request, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from database import db
 from models.user import User
 from models.email_otp import EmailOTP
 from flask_jwt_extended import create_access_token
 import secrets
+try:
+    from zoneinfo import ZoneInfo
+except Exception:
+    ZoneInfo = None
 
 from mailer import send_email
 
 bp = Blueprint("auth", __name__, url_prefix="/auth")
+
+
+def _format_pst(dt_obj: datetime):
+    """Format a datetime into PST for display. Assumes input is UTC if naive."""
+    try:
+        if dt_obj is None:
+            return ""
+        tz_utc = timezone.utc
+        tz_pst = ZoneInfo("America/Los_Angeles") if ZoneInfo else None
+        if dt_obj.tzinfo is None:
+            dt_obj = dt_obj.replace(tzinfo=tz_utc)
+        if tz_pst:
+            dt_obj = dt_obj.astimezone(tz_pst)
+            return dt_obj.strftime("%Y-%m-%d %I:%M %p PST")
+        return dt_obj.astimezone(tz_utc).strftime("%Y-%m-%d %H:%M UTC")
+    except Exception:
+        try:
+            return dt_obj.strftime("%Y-%m-%d %H:%M")
+        except Exception:
+            return str(dt_obj)
 
 @bp.route("/register", methods=["POST"])
 def register():
@@ -83,6 +107,20 @@ def login():
     user = User.query.filter_by(email=email).first()
     if not user or not check_password_hash(user.password_hash, password):
         return jsonify({"msg": "Invalid credentials"}), 401
+
+    # Suspension checks before OTP
+    from datetime import datetime as _dt
+    now = _dt.utcnow()
+    if getattr(user, "suspended_permanent", False):
+        return jsonify({"msg": "Your account has been permenantly suspended. Please contact Landon.Taylor@student.kpu.ca if you have any questions or would like to appeal."}), 403
+    if getattr(user, "suspension_until", None):
+        try:
+            if user.suspension_until and user.suspension_until > now:
+                until_str = _format_pst(user.suspension_until)
+                return jsonify({"msg": f"Your account has been temporarily suspended until {until_str}. This suspension cannot be appealed."}), 403
+        except Exception:
+            if user.suspension_until:
+                return jsonify({"msg": "Your account is temporarily suspended."}), 403
 
     # Require verified email via OTP before issuing tokens
     otp = EmailOTP.query.filter_by(user_id=user.id).first()
